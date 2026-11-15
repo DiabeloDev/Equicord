@@ -62,6 +62,8 @@ window.VencordNative = {
         approve: async () => Promise.reject("userPlugins:approve is not supported on web"),
         export: async () => Promise.reject("userPlugins:export is not supported on web"),
         import: async () => Promise.reject("userPlugins:import is not supported on web"),
+        installFromUrl: async () => Promise.reject("userPlugins:installFromUrl is not supported on web"),
+        update: async () => Promise.reject("userPlugins:update is not supported on web"),
     },
 
     native: {

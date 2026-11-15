@@ -30,7 +30,7 @@ import { join } from "path";
 
 import { registerCspIpcHandlers } from "./csp/manager";
 import { getThemeInfo, stripBOM, UserThemeHeader } from "./themes";
-import { approveUserPlugin, exportUserPlugin, getUserPlugins, importUserPlugin, refreshUserPlugins, userPluginsReady } from "./userPlugins";
+import { approveUserPlugin, exportUserPlugin, getUserPlugins, importUserPlugin, installUserPluginFromUrl, refreshUserPlugins, updateUserPlugins, userPluginsReady } from "./userPlugins";
 import { ALLOWED_PROTOCOLS, QUICK_CSS_PATH, SETTINGS_DIR, THEMES_DIR, USER_PLUGINS_DIR } from "./utils/constants";
 import { ensureSafePath } from "./utils/ensureSafePath";
 import { makeLinksOpenExternally } from "./utils/externalLinks";
@@ -121,6 +121,8 @@ ipcMain.handle(IpcEvents.EXPORT_USER_PLUGIN, ({ sender }, id: string, meta: { na
 ipcMain.handle(IpcEvents.IMPORT_USER_PLUGIN, ({ sender }, overwrite: boolean) =>
     importUserPlugin(BrowserWindow.fromWebContents(sender), overwrite === true)
 );
+ipcMain.handle(IpcEvents.INSTALL_USER_PLUGIN_URL, (_, url: string) => installUserPluginFromUrl(String(url)));
+ipcMain.handle(IpcEvents.UPDATE_USER_PLUGINS, () => updateUserPlugins());
 ipcMain.on(IpcEvents.GET_USER_PLUGINS, e => {
     const bundles = getUserPlugins();
     e.returnValue = bundles;

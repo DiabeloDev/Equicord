@@ -48,7 +48,7 @@ import Plugins, { ExcludedPlugins, PluginMeta } from "~plugins";
 import { PluginCard } from "./PluginCard";
 import { openWarningModal } from "./PluginModal";
 import { StockPluginsCard, UserPluginsCard } from "./PluginStatCards";
-import { ImportPluginButton, UIElementsButton, UserPluginsFolderButton } from "./UIElements";
+import { GithubPluginButton, ImportPluginButton, UIElementsButton, UpdateUserPluginsButton, UserPluginsFolderButton } from "./UIElements";
 
 export const cl = classNameFactory("vc-plugins-");
 export const logger = new Logger("PluginSettings", "#a6d189");
@@ -402,6 +402,8 @@ export default function PluginSettings() {
                 <UIElementsButton />
                 {!IS_WEB && <UserPluginsFolderButton />}
                 {!IS_WEB && <ImportPluginButton />}
+                {!IS_WEB && <GithubPluginButton />}
+                {!IS_WEB && <UpdateUserPluginsButton />}
             </div>
 
             <Heading tag="h4" className={classes(Margins.top20, Margins.bottom8)}>

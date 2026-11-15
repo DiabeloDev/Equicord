@@ -18,9 +18,9 @@ import { classNameFactory } from "@utils/css";
 import { Margins } from "@utils/margins";
 import { classes } from "@utils/misc";
 import { IconComponent } from "@utils/types";
-import { importUserPlugin } from "@utils/userPlugins";
+import { checkUserPluginUpdates, importUserPlugin, installUserPluginFromUrl } from "@utils/userPlugins";
 import { RenderModalProps } from "@vencord/discord-types";
-import { Clickable, Modal, openModal } from "@webpack/common";
+import { Clickable, Modal, openModal, TextInput, useState } from "@webpack/common";
 
 const cl = classNameFactory("vc-plugin-ui-elements-");
 
@@ -64,6 +64,52 @@ export function ImportPluginButton() {
             title="Import a plugin"
             description="Pick a .uplugin file from a friend. It still needs your approval before it runs"
             onClick={() => importUserPlugin()}
+        />
+    );
+}
+
+function GithubModal(props: RenderModalProps) {
+    const [url, setUrl] = useState("");
+    const [busy, setBusy] = useState(false);
+
+    async function install() {
+        setBusy(true);
+        if (await installUserPluginFromUrl(url)) props.onClose();
+        else setBusy(false);
+    }
+
+    return (
+        <Modal
+            {...props}
+            size="md"
+            title="Install from GitHub"
+            subtitle="Paste the link of a public repository. The plugin is downloaded but does not run until you approve it."
+            actions={[
+                { text: "Download", variant: "primary", loading: busy, disabled: !url.trim(), onClick: install },
+                { text: "Cancel", variant: "secondary", onClick: props.onClose }
+            ]}
+        >
+            <TextInput value={url} onChange={setUrl} placeholder="https://github.com/owner/repo" autoFocus />
+        </Modal>
+    );
+}
+
+export function GithubPluginButton() {
+    return (
+        <ArrowCard
+            title="Install from GitHub"
+            description="Download a plugin from a public repository. You approve it before it runs"
+            onClick={() => openModal(modalProps => <GithubModal {...modalProps} />)}
+        />
+    );
+}
+
+export function UpdateUserPluginsButton() {
+    return (
+        <ArrowCard
+            title="Update downloaded plugins"
+            description="Checks GitHub for new versions. Updated plugins need your approval again"
+            onClick={() => checkUserPluginUpdates()}
         />
     );
 }

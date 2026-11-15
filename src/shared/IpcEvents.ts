@@ -61,4 +61,6 @@ export const enum IpcEvents {
     APPROVE_USER_PLUGIN = "VencordApproveUserPlugin",
     EXPORT_USER_PLUGIN = "VencordExportUserPlugin",
     IMPORT_USER_PLUGIN = "VencordImportUserPlugin",
+    INSTALL_USER_PLUGIN_URL = "VencordInstallUserPluginUrl",
+    UPDATE_USER_PLUGINS = "VencordUpdateUserPlugins",
 }

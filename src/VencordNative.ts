@@ -9,7 +9,7 @@ import type { CspRequestResult } from "@main/csp/manager";
 import type { PluginIpcMappings } from "@main/ipcPlugins";
 import { UserThemeHeader } from "@main/themes";
 import { UpdateData } from "@main/updater";
-import type { ExportResult, ImportResult, UserPluginBundle } from "@main/userPlugins";
+import type { ExportResult, ImportResult, InstallUrlResult, UpdateUrlResult, UserPluginBundle } from "@main/userPlugins";
 import { IpcEvents } from "@shared/IpcEvents";
 import type { IpcRes } from "@utils/types";
 import { ipcRenderer } from "electron/renderer";
@@ -88,6 +88,8 @@ export default {
         approve: (id: string) => invoke<void>(IpcEvents.APPROVE_USER_PLUGIN, id),
         export: (id: string, meta: { name: string; description: string; authors: string[]; }) => invoke<ExportResult>(IpcEvents.EXPORT_USER_PLUGIN, id, meta),
         import: (overwrite = false) => invoke<ImportResult>(IpcEvents.IMPORT_USER_PLUGIN, overwrite),
+        installFromUrl: (url: string) => invoke<InstallUrlResult>(IpcEvents.INSTALL_USER_PLUGIN_URL, url),
+        update: () => invoke<UpdateUrlResult>(IpcEvents.UPDATE_USER_PLUGINS),
     },
 
     native: {

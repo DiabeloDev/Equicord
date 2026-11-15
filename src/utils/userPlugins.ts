@@ -25,7 +25,8 @@ import * as Types from "./types";
 
 const logger = new Logger("UserPlugins");
 const applied = new Map<string, { bundle: UserPluginBundle; plugin: Plugin | null; }>();
-const pending = new Map<string, UserPluginBundle["manifest"]>();
+const pending = new Map<string, UserPluginBundle>();
+const failures = new Map<string, string>();
 const reloadListeners = new Set<() => void>();
 const apis: Record<string, unknown> = Api;
 
@@ -74,40 +75,69 @@ function reportError(id: string, message: string) {
     onceReady.then(() => showToast({ text: `User plugin ${id} failed, check the console for details.`, variant: "critical" }));
 }
 
+export async function installUserPluginFromUrl(url: string) {
+    const result = await VencordNative.userPlugins.installFromUrl(url);
+
+    if ("error" in result) showToast({ text: result.error, variant: "critical" });
+    else showToast({ text: `Downloaded ${result.id}. Approve it in the plugin list to load it.`, variant: "success" });
+
+    return !("error" in result);
+}
+
+export async function checkUserPluginUpdates() {
+    const { updated, failed } = await VencordNative.userPlugins.update();
+
+    if (failed.length) showToast({ text: `Could not check ${failed.join(", ")}.`, variant: "critical" });
+    if (updated.length) showToast({ text: `Updated ${updated.join(", ")}. Approve the new version to load it.`, variant: "success" });
+    else if (!failed.length) showToast({ text: "Your downloaded plugins are up to date.", variant: "success" });
+}
+
 export function onUserPluginsReload(cb: () => void) {
     reloadListeners.add(cb);
     return () => void reloadListeners.delete(cb);
 }
 
 export const isPendingApproval = (name: string) => pending.has(name);
-export const getPendingManifest = (name: string) => pending.get(name);
+export const getPending = (name: string) => pending.get(name);
+export const getUserPluginError = (name: string) => failures.get(name);
 
-function evaluate({ id, approved, manifest, code, error, prebuilt }: UserPluginBundle) {
+function stub(name: string, description: string) {
+    return Types.default({ name, description, authors: [] });
+}
+
+function evaluate(bundle: UserPluginBundle) {
+    const { id, approved, manifest, code, error, prebuilt, changed } = bundle;
+
     if (!approved) {
-        pending.set(id, manifest);
+        pending.set(id, bundle);
         const author = manifest?.authors?.length ? ` Packed by ${manifest.authors.join(", ")}.` : "";
         const built = manifest?.prebuilt ? " It also ships prebuilt code that cannot be compared with its sources." : "";
-        return Types.default({ name: id, description: `Waiting for your approval. The code of this plugin has not run yet.${author}${built}`, authors: [] });
+        const state = changed ? "This plugin file changed after you approved it, so the new version has not run. Approve it again to load it." : "Waiting for your approval. The code of this plugin has not run yet.";
+        return stub(id, `${state}${author}${built}`);
     }
 
     if (code == null) {
+        failures.set(id, `Failed to build ${id}\n${error}`);
         reportError(id, `Failed to build ${id}\n${error}`);
-        return null;
+        return stub(id, "This plugin failed to build. Click the card to see why.");
     }
 
-    if (prebuilt) logger.warn(`${id} runs prebuilt code because esbuild is missing. It cannot be checked against its sources.`);
+    if (prebuilt) logger.warn(`${id} runs prebuilt code. It cannot be checked against its sources.`);
 
     try {
         plainStyles = [];
         const module: { exports: { default?: Plugin; }; } = { exports: {} };
         new Function("module", "exports", "require", code)(module, module.exports, resolveModule);
 
-        const plugin = module.exports.default ?? null;
-        if (plugin && plainStyles.length) attachStyles(plugin, plainStyles);
+        const plugin = module.exports.default;
+        if (!plugin) throw new Error("The plugin has no default export.");
+
+        if (plainStyles.length) attachStyles(plugin, plainStyles);
         return plugin;
     } catch (e) {
+        failures.set(id, `Failed to load ${id}\n${e}`);
         reportError(id, `Failed to load ${id}\n${e}`);
-        return null;
+        return stub(id, "This plugin failed to load. Click the card to see why.");
     }
 }
 
@@ -123,7 +153,7 @@ function register(id: string, p: Plugin) {
 }
 
 function setup(p: Plugin) {
-    if (pending.has(p.name)) return;
+    if (pending.has(p.name) || failures.has(p.name)) return;
 
     if (p.settings) {
         p.settings.pluginName = p.name;
@@ -159,13 +189,14 @@ function unload(p: Plugin) {
 
     delete Plugins[p.name];
     pending.delete(p.name);
+    failures.delete(p.name);
 }
 
 const isSameBundle = (a: UserPluginBundle, b: UserPluginBundle) => a.approved === b.approved && a.code === b.code && a.error === b.error;
 
 function load(bundle: UserPluginBundle, hot: boolean) {
     const plugin = evaluate(bundle);
-    const ok = !!plugin && register(bundle.id, plugin);
+    const ok = register(bundle.id, plugin);
 
     applied.set(bundle.id, { bundle, plugin: ok ? plugin : null });
     if (ok && hot) setup(plugin);

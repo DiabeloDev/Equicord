@@ -13,7 +13,7 @@ import { AddonCard } from "@components/settings/AddonCard";
 import { classNameFactory } from "@utils/css";
 import { Logger } from "@utils/Logger";
 import { Plugin } from "@utils/types";
-import { exportUserPlugin, getPendingManifest, isPendingApproval } from "@utils/userPlugins";
+import { exportUserPlugin, getPending, getUserPluginError, isPendingApproval } from "@utils/userPlugins";
 import { Alerts, React, showToast } from "@webpack/common";
 
 import { PluginMeta } from "~plugins";
@@ -90,20 +90,30 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
     }
 
     function toggleEnabled() {
+        const failure = getUserPluginError(plugin.name);
+        if (failure) {
+            return Alerts.show({
+                title: `${plugin.name} did not load`,
+                body: <pre style={{ whiteSpace: "pre-wrap", userSelect: "text", maxHeight: 320, overflow: "auto" }}>{failure}</pre>,
+                confirmText: "Close",
+            });
+        }
+
         if (isPendingApproval(plugin.name)) {
-            const manifest = getPendingManifest(plugin.name);
+            const { manifest, fileHash, source } = getPending(plugin.name) ?? {};
 
             return Alerts.show({
                 title: `Approve ${plugin.name}?`,
                 body: (
                     <>
                         <p>This folder has not been approved yet, so its code has not run. Approving it loads the code with full access to your Discord account. Only approve plugins you wrote or fully trust. You do this at your own risk.</p>
-                        {manifest && (
+                        {(manifest || fileHash || source) && (
                             <ul>
-                                {manifest.authors?.length ? <li>Packed by: {manifest.authors.join(", ")}</li> : null}
-                                {manifest.description ? <li>Description: {manifest.description}</li> : null}
-                                {manifest.created ? <li>Packed on: {new Date(manifest.created).toLocaleString()}</li> : null}
-                                {manifest.hash ? <li>Fingerprint: {manifest.hash.slice(0, 16)}</li> : null}
+                                {source ? <li>Downloaded from: {source}</li> : null}
+                                {fileHash ? <li>File fingerprint: {fileHash.slice(0, 16)}. Approval only covers this exact file.</li> : null}
+                                {manifest?.authors?.length ? <li>Packed by: {manifest.authors.join(", ")}</li> : null}
+                                {manifest?.description ? <li>Description: {manifest.description}</li> : null}
+                                {manifest?.created ? <li>Packed on: {new Date(manifest.created).toLocaleString()}</li> : null}
                             </ul>
                         )}
                     </>
@@ -176,7 +186,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
             disabled={disabled}
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
-            footer={isUserPlugin && !isPendingApproval(plugin.name) ? <Button size="small" variant="secondary" onClick={() => exportUserPlugin(plugin)}>Export .uplugin</Button> : undefined}
+            footer={isUserPlugin && !isPendingApproval(plugin.name) && !getUserPluginError(plugin.name) ? <Button size="small" variant="secondary" onClick={() => exportUserPlugin(plugin)}>Export .uplugin</Button> : undefined}
             infoButton={
                 <button
                     role="switch"

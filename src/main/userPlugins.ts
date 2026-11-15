@@ -27,6 +27,8 @@ export interface UserPluginManifest {
 }
 
 export type ExportResult = { path: string; } | { canceled: true; } | { error: string; };
+export type InstallUrlResult = { id: string; } | { error: string; };
+export type UpdateUrlResult = { updated: string[]; failed: string[]; };
 export type ImportResult = { id: string; } | { canceled: true; } | { exists: string; } | { error: string; };
 
 export interface UserPluginBundle {
@@ -36,10 +38,14 @@ export interface UserPluginBundle {
     code?: string;
     error?: string;
     prebuilt?: boolean;
+    changed?: boolean;
+    fileHash?: string;
+    source?: string;
 }
 
 const CACHE_DIR = join(DATA_DIR, "PluginsCache");
 const APPROVED_FILE = join(DATA_DIR, "approvedUserPlugins.json");
+const SOURCES_FILE = join(DATA_DIR, "userPluginSources.json");
 const MANIFEST_FILE = "plugin.json";
 const PREBUILT_FILE = "plugin.built.js";
 const PACKAGE_EXTENSION = ".uplugin";
@@ -135,18 +141,15 @@ const userPluginResolver: Plugin = {
     }
 };
 
-async function build(id: string, dir: string): Promise<UserPluginBundle> {
+async function build(id: string, dir: string, isPackage: boolean): Promise<UserPluginBundle> {
+    const prebuilt = join(dir, PREBUILT_FILE);
+
     try {
         const entry = findEntry(dir);
         if (!entry) throw new Error("Could not find an index.tsx, index.ts, index.jsx or index.js file.");
 
         const root = findRoot();
-        if (!root) {
-            const prebuilt = join(dir, PREBUILT_FILE);
-            if (existsSync(prebuilt)) return { id, approved: true, code: readFileSync(prebuilt, "utf-8"), prebuilt: true };
-
-            throw new Error("Could not find esbuild, and this plugin has no prebuilt code. Equicord needs to be built from source to run it.");
-        }
+        if (!root) throw new Error("Could not find esbuild, and this plugin has no prebuilt code. Equicord needs to be built from source to run it.");
 
         const { build } = require(join(root, "node_modules", "esbuild")) as typeof import("esbuild");
         const { outputFiles } = await build({
@@ -181,6 +184,8 @@ async function build(id: string, dir: string): Promise<UserPluginBundle> {
 
         return { id, approved: true, code: outputFiles[0].text };
     } catch (e) {
+        if (isPackage && existsSync(prebuilt)) return { id, approved: true, code: readFileSync(prebuilt, "utf-8"), prebuilt: true };
+
         return { id, approved: true, error: e instanceof Error ? e.message : String(e) };
     }
 }
@@ -254,12 +259,33 @@ function writeEditorFiles() {
     writeIfChanged(join(USER_PLUGINS_DIR, "equicord-env.d.ts"), `${env}\n\n${ASSET_TYPES}\n`);
 }
 
-const readApproved = (): string[] => existsSync(APPROVED_FILE) ? JSON.parse(readFileSync(APPROVED_FILE, "utf-8")) : [];
+type Approvals = Record<string, string | true>;
+
+const packageHash = (path: string) => sha256(readFileSync(path));
+const saveApprovals = (approvals: Approvals) => writeFileSync(APPROVED_FILE, JSON.stringify(approvals));
+const readSources = (): Record<string, string> => existsSync(SOURCES_FILE) ? JSON.parse(readFileSync(SOURCES_FILE, "utf-8")) : {};
+
+function loadApprovals(): Approvals {
+    if (!existsSync(APPROVED_FILE)) return {};
+
+    const data: unknown = JSON.parse(readFileSync(APPROVED_FILE, "utf-8"));
+    if (!Array.isArray(data)) return data as Approvals;
+
+    const approvals: Approvals = {};
+    for (const id of data) {
+        const file = [`${id}.uplugin`, `${id}.zip`].map(name => join(USER_PLUGINS_DIR, name)).find(existsSync);
+        approvals[id] = file ? packageHash(file) : true;
+    }
+
+    saveApprovals(approvals);
+    return approvals;
+}
 
 async function refresh() {
     mkdirSync(USER_PLUGINS_DIR, { recursive: true });
     writeEditorFiles();
-    const approved = new Set(readApproved());
+    const approvals = loadApprovals();
+    const sources = readSources();
 
     const bundles = await Promise.all(readdirSync(USER_PLUGINS_DIR, { withFileTypes: true }).map(async (file): Promise<UserPluginBundle | null> => {
         if (file.name.startsWith(".")) return null;
@@ -269,7 +295,11 @@ async function refresh() {
 
         const id = isZip ? parse(file.name).name : file.name;
         const path = join(USER_PLUGINS_DIR, file.name);
-        if (!approved.has(id)) return { id, approved: false, manifest: isZip ? readManifest(path) : undefined };
+        const hash = isZip ? packageHash(path) : undefined;
+        const approval = approvals[id];
+        if (hash ? approval !== hash : approval !== true) {
+            return { id, approved: false, manifest: isZip ? readManifest(path) : undefined, fileHash: hash, changed: !!hash && typeof approval === "string", source: sources[id] };
+        }
 
         const current = signature(path);
         const previous = built.get(id);
@@ -277,7 +307,7 @@ async function refresh() {
 
         let bundle: UserPluginBundle;
         try {
-            bundle = await build(id, isZip ? extractZip(path, id) : path);
+            bundle = await build(id, isZip ? extractZip(path, id) : path, isZip);
         } catch (e) {
             bundle = { id, approved: true, error: e instanceof Error ? e.message : String(e) };
         }
@@ -378,7 +408,9 @@ export async function importUserPlugin(win: BrowserWindow | null, overwrite: boo
         if (existsSync(target) && !overwrite) return { exists: manifest.id };
 
         writeFileSync(target, data);
-        writeFileSync(APPROVED_FILE, JSON.stringify(readApproved().filter(approvedId => approvedId !== manifest.id)));
+        const approvals = loadApprovals();
+        delete approvals[manifest.id];
+        saveApprovals(approvals);
 
         return { id: manifest.id };
     } catch (e) {
@@ -386,10 +418,68 @@ export async function importUserPlugin(win: BrowserWindow | null, overwrite: boo
     }
 }
 
-export function approveUserPlugin(id: string) {
-    if (!cache?.some(b => b.id === id)) return cache;
+const GITHUB_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([\w.-]+))?\/?$/;
 
-    writeFileSync(APPROVED_FILE, JSON.stringify([...new Set([...readApproved(), id])]));
+async function downloadFromGithub(url: string) {
+    const match = GITHUB_URL.exec(url.trim());
+    if (!match) throw new Error("Use a link like https://github.com/owner/repo");
+
+    const [, owner, repo, branch] = match;
+    if (!VALID_ID.test(repo)) throw new Error("This repository name cannot be used as a plugin name.");
+
+    const res = await fetch(`https://codeload.github.com/${owner}/${repo}/zip/${branch ? `refs/heads/${branch}` : "HEAD"}`, { signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw new Error(`GitHub answered ${res.status}. Check that the repository is public and the link is right.`);
+    if (Number(res.headers.get("content-length")) > MAX_PACKAGE_SIZE) throw new Error("The download is larger than 20 MB.");
+
+    const data = new Uint8Array(await res.arrayBuffer());
+    if (data.length > MAX_PACKAGE_SIZE) throw new Error("The download is larger than 20 MB.");
+
+    return { id: repo, data, files: unzipSync(data) };
+}
+
+export async function installUserPluginFromUrl(url: string): Promise<InstallUrlResult> {
+    try {
+        const { id, data } = await downloadFromGithub(url);
+
+        const taken = [id, `${id}.zip`, `${id}.uplugin`].some(name => existsSync(join(USER_PLUGINS_DIR, name)));
+        if (taken) throw new Error(`A plugin named ${id} is already installed. Use the update button instead.`);
+
+        mkdirSync(USER_PLUGINS_DIR, { recursive: true });
+        writeFileSync(join(USER_PLUGINS_DIR, `${id}.zip`), data);
+        writeFileSync(SOURCES_FILE, JSON.stringify({ ...readSources(), [id]: url.trim() }));
+
+        return { id };
+    } catch (e) {
+        return { error: e instanceof Error ? e.message : String(e) };
+    }
+}
+
+export async function updateUserPlugins(): Promise<UpdateUrlResult> {
+    const result: UpdateUrlResult = { updated: [], failed: [] };
+
+    for (const [id, url] of Object.entries(readSources())) {
+        const target = join(USER_PLUGINS_DIR, `${id}.zip`);
+        if (!existsSync(target)) continue;
+
+        try {
+            const { data, files } = await downloadFromGithub(url);
+            if (hashFiles(files) === hashFiles(unzipSync(readFileSync(target)))) continue;
+
+            writeFileSync(target, data);
+            result.updated.push(id);
+        } catch {
+            result.failed.push(id);
+        }
+    }
+
+    return result;
+}
+
+export function approveUserPlugin(id: string) {
+    const bundle = cache?.find(b => b.id === id);
+    if (!bundle || bundle.approved) return cache;
+
+    saveApprovals({ ...loadApprovals(), [id]: bundle.fileHash ?? true });
     return refreshUserPlugins();
 }
 
