@@ -18,21 +18,22 @@ import { classNameFactory } from "@utils/css";
 import { Margins } from "@utils/margins";
 import { classes } from "@utils/misc";
 import { IconComponent } from "@utils/types";
+import { importUserPlugin } from "@utils/userPlugins";
 import { RenderModalProps } from "@vencord/discord-types";
 import { Clickable, Modal, openModal } from "@webpack/common";
 
 const cl = classNameFactory("vc-plugin-ui-elements-");
 
-export function UIElementsButton() {
+function ArrowCard({ title, description, onClick }: { title: string; description: string; onClick(): void; }) {
     return (
-        <Clickable onClick={() => openModal(modalProps => <UIElementsModal {...modalProps} />)}>
+        <Clickable onClick={onClick}>
             <Card className={cl("button")} defaultPadding>
                 <div className={cl("button-description")}>
                     <Paragraph size="md" weight="semibold">
-                        Manage plugin UI elements
+                        {title}
                     </Paragraph>
                     <Paragraph size="xs">
-                        Allows you to hide buttons you don't like
+                        {description}
                     </Paragraph>
                 </div>
                 <svg
@@ -43,7 +44,37 @@ export function UIElementsButton() {
                     <path fill="currentColor" d="M9.3 5.3a1 1 0 0 0 0 1.4l5.29 5.3-5.3 5.3a1 1 0 1 0 1.42 1.4l6-6a1 1 0 0 0 0-1.4l-6-6a1 1 0 0 0-1.42 0Z" />
                 </svg>
             </Card>
-        </Clickable >
+        </Clickable>
+    );
+}
+
+export function UIElementsButton() {
+    return (
+        <ArrowCard
+            title="Manage plugin UI elements"
+            description="Allows you to hide buttons you don't like"
+            onClick={() => openModal(modalProps => <UIElementsModal {...modalProps} />)}
+        />
+    );
+}
+
+export function ImportPluginButton() {
+    return (
+        <ArrowCard
+            title="Import a plugin"
+            description="Pick a .uplugin file from a friend. It still needs your approval before it runs"
+            onClick={() => importUserPlugin()}
+        />
+    );
+}
+
+export function UserPluginsFolderButton() {
+    return (
+        <ArrowCard
+            title="Open user plugins folder"
+            description="Drop a plugin folder or a zip there, then approve it in the list below"
+            onClick={() => VencordNative.userPlugins.openFolder()}
+        />
     );
 }
 

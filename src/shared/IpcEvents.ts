@@ -54,4 +54,11 @@ export const enum IpcEvents {
     PRELOAD_GET_RENDERER_JS = "VencordPreloadGetRendererJs",
 
     SUPPORTS_WINDOWS_MATERIAL = "VencordSupportsWindowsMaterial",
+
+    GET_USER_PLUGINS = "VencordGetUserPlugins",
+    USER_PLUGINS_UPDATE = "VencordUserPluginsUpdate",
+    OPEN_USER_PLUGINS_FOLDER = "VencordOpenUserPluginsFolder",
+    APPROVE_USER_PLUGIN = "VencordApproveUserPlugin",
+    EXPORT_USER_PLUGIN = "VencordExportUserPlugin",
+    IMPORT_USER_PLUGIN = "VencordImportUserPlugin",
 }

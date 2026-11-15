@@ -30,7 +30,8 @@ import { join } from "path";
 
 import { registerCspIpcHandlers } from "./csp/manager";
 import { getThemeInfo, stripBOM, UserThemeHeader } from "./themes";
-import { ALLOWED_PROTOCOLS, QUICK_CSS_PATH, SETTINGS_DIR, THEMES_DIR } from "./utils/constants";
+import { approveUserPlugin, exportUserPlugin, getUserPlugins, importUserPlugin, refreshUserPlugins, userPluginsReady } from "./userPlugins";
+import { ALLOWED_PROTOCOLS, QUICK_CSS_PATH, SETTINGS_DIR, THEMES_DIR, USER_PLUGINS_DIR } from "./utils/constants";
 import { ensureSafePath } from "./utils/ensureSafePath";
 import { makeLinksOpenExternally } from "./utils/externalLinks";
 
@@ -109,6 +110,22 @@ ipcMain.handle(IpcEvents.GET_THEME_SYSTEM_VALUES, () => {
 
 ipcMain.handle(IpcEvents.OPEN_THEMES_FOLDER, () => shell.openPath(THEMES_DIR));
 ipcMain.handle(IpcEvents.OPEN_SETTINGS_FOLDER, () => shell.openPath(SETTINGS_DIR));
+ipcMain.handle(IpcEvents.OPEN_USER_PLUGINS_FOLDER, () => shell.openPath(USER_PLUGINS_DIR));
+ipcMain.handle(IpcEvents.APPROVE_USER_PLUGIN, async ({ sender }, id: string) => {
+    const bundles = await approveUserPlugin(id);
+    if (bundles) sender.postMessage(IpcEvents.USER_PLUGINS_UPDATE, bundles);
+});
+ipcMain.handle(IpcEvents.EXPORT_USER_PLUGIN, ({ sender }, id: string, meta: { name: string; description: string; authors: string[]; }) =>
+    exportUserPlugin(BrowserWindow.fromWebContents(sender), String(id), meta)
+);
+ipcMain.handle(IpcEvents.IMPORT_USER_PLUGIN, ({ sender }, overwrite: boolean) =>
+    importUserPlugin(BrowserWindow.fromWebContents(sender), overwrite === true)
+);
+ipcMain.on(IpcEvents.GET_USER_PLUGINS, e => {
+    const bundles = getUserPlugins();
+    e.returnValue = bundles;
+    if (!bundles) userPluginsReady.then(ready => e.sender.postMessage(IpcEvents.USER_PLUGINS_UPDATE, ready));
+});
 
 let fsWatchers = [] as FSWatcher[];
 
@@ -129,17 +146,24 @@ ipcMain.handle(IpcEvents.INIT_FILE_WATCHERS, ({ sender }) => {
         sender.postMessage(IpcEvents.THEME_UPDATE, void 0);
     }));
 
+    const userPluginsWatcher = watch(USER_PLUGINS_DIR, { persistent: false, recursive: true }, debounce(async () => {
+        const previous = JSON.stringify(getUserPlugins());
+        const bundles = await refreshUserPlugins();
+        if (JSON.stringify(bundles) !== previous) sender.postMessage(IpcEvents.USER_PLUGINS_UPDATE, bundles);
+    }, 300));
+
     if (IS_DEV) {
         rendererCssWatcher = watch(RENDERER_CSS_PATH, { persistent: false }, async () => {
             sender.postMessage(IpcEvents.RENDERER_CSS_UPDATE, await readFile(RENDERER_CSS_PATH, "utf-8"));
         });
     }
 
-    fsWatchers = [quickCssWatcher, themesWatcher, rendererCssWatcher].filter(Boolean) as FSWatcher[];
+    fsWatchers = [quickCssWatcher, themesWatcher, userPluginsWatcher, rendererCssWatcher].filter(Boolean) as FSWatcher[];
 
     sender.once("destroyed", () => {
         quickCssWatcher?.close();
         themesWatcher.close();
+        userPluginsWatcher.close();
         rendererCssWatcher?.close();
         fsWatchers = [];
     });

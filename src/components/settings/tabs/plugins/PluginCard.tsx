@@ -7,12 +7,14 @@
 import { showNotice } from "@api/Notices";
 import { hasAnyVisibleSettings, isPluginEnabled, pluginRequiresRestart, startDependenciesRecursive, startPlugin, stopPlugin } from "@api/PluginManager";
 import { Settings } from "@api/Settings";
+import { Button } from "@components/Button";
 import { CogWheel, InfoIcon } from "@components/Icons";
 import { AddonCard } from "@components/settings/AddonCard";
 import { classNameFactory } from "@utils/css";
 import { Logger } from "@utils/Logger";
 import { Plugin } from "@utils/types";
-import { React, showToast } from "@webpack/common";
+import { exportUserPlugin, getPendingManifest, isPendingApproval } from "@utils/userPlugins";
+import { Alerts, React, showToast } from "@webpack/common";
 
 import { PluginMeta } from "~plugins";
 
@@ -39,7 +41,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
 
     const isEnabled = () => isPluginEnabled(plugin.name);
 
-    function toggleEnabled() {
+    function applyToggle() {
         const wasEnabled = isEnabled();
 
         // If we're enabling a plugin, make sure all deps are enabled recursively.
@@ -85,6 +87,42 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
         }
 
         settings.enabled = !wasEnabled;
+    }
+
+    function toggleEnabled() {
+        if (isPendingApproval(plugin.name)) {
+            const manifest = getPendingManifest(plugin.name);
+
+            return Alerts.show({
+                title: `Approve ${plugin.name}?`,
+                body: (
+                    <>
+                        <p>This folder has not been approved yet, so its code has not run. Approving it loads the code with full access to your Discord account. Only approve plugins you wrote or fully trust. You do this at your own risk.</p>
+                        {manifest && (
+                            <ul>
+                                {manifest.authors?.length ? <li>Packed by: {manifest.authors.join(", ")}</li> : null}
+                                {manifest.description ? <li>Description: {manifest.description}</li> : null}
+                                {manifest.created ? <li>Packed on: {new Date(manifest.created).toLocaleString()}</li> : null}
+                                {manifest.hash ? <li>Fingerprint: {manifest.hash.slice(0, 16)}</li> : null}
+                            </ul>
+                        )}
+                    </>
+                ),
+                confirmText: "Approve and load",
+                cancelText: "Cancel",
+                onConfirm: () => VencordNative.userPlugins.approve(plugin.name)
+            });
+        }
+
+        if (!isUserPlugin || isEnabled()) return applyToggle();
+
+        Alerts.show({
+            title: `Enable ${plugin.name}?`,
+            body: "User plugins are not reviewed by Equicord and run with full access to your Discord account. Only enable plugins you wrote or fully trust. You use this at your own risk.",
+            confirmText: "I understand, enable",
+            cancelText: "Cancel",
+            onConfirm: applyToggle
+        });
     }
 
     const pluginInfo = [
@@ -138,6 +176,7 @@ export function PluginCard({ plugin, disabled, onRestartNeeded, onMouseEnter, on
             disabled={disabled}
             onMouseEnter={onMouseEnter}
             onMouseLeave={onMouseLeave}
+            footer={isUserPlugin && !isPendingApproval(plugin.name) ? <Button size="small" variant="secondary" onClick={() => exportUserPlugin(plugin)}>Export .uplugin</Button> : undefined}
             infoButton={
                 <button
                     role="switch"

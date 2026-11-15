@@ -39,6 +39,7 @@ import { PluginTarget } from "@utils/pluginTargets";
 import { promptToRestart } from "@utils/promptToRestart";
 import { useAwaiter, useCleanupEffect, useIntersection } from "@utils/react";
 import { PluginTag, PluginTags } from "@utils/types";
+import { onUserPluginsReload } from "@utils/userPlugins";
 import { Alerts, lodash, Parser, React, SearchableSelect, Select, showToast, TextInput, Tooltip, useCallback, useMemo, useRef, useState } from "@webpack/common";
 import { JSX } from "react";
 
@@ -47,7 +48,7 @@ import Plugins, { ExcludedPlugins, PluginMeta } from "~plugins";
 import { PluginCard } from "./PluginCard";
 import { openWarningModal } from "./PluginModal";
 import { StockPluginsCard, UserPluginsCard } from "./PluginStatCards";
-import { UIElementsButton } from "./UIElements";
+import { ImportPluginButton, UIElementsButton, UserPluginsFolderButton } from "./UIElements";
 
 export const cl = classNameFactory("vc-plugins-");
 export const logger = new Logger("PluginSettings", "#a6d189");
@@ -175,6 +176,9 @@ export default function PluginSettings() {
         };
     }, []);
 
+    const [reloads, setReloads] = useState(0);
+    React.useEffect(() => onUserPluginsReload(() => setReloads(n => n + 1)), []);
+
     const depMap = useMemo(() => {
         const o = {} as Record<string, string[]>;
         for (const plugin in Plugins) {
@@ -187,15 +191,15 @@ export default function PluginSettings() {
             }
         }
         return o;
-    }, []);
+    }, [reloads]);
 
     const sortedPlugins = useMemo(() =>
         Object.values(Plugins).sort((a, b) => a.name.localeCompare(b.name)),
-        []
+        [reloads]
     )
         .toSorted((a, b) => Number(settings.plugins[b.name]?.isFavorite ?? false) - Number(settings.plugins[a.name]?.isFavorite ?? false));
 
-    const hasUserPlugins = useMemo(() => !IS_STANDALONE && Object.values(PluginMeta).some(m => m.userPlugin), []);
+    const hasUserPlugins = useMemo(() => !IS_STANDALONE && Object.values(PluginMeta).some(m => m.userPlugin), [reloads]);
 
     const [searchValue, setSearchValue] = useState({ value: "", tags: [] as PluginTag[], status: SearchStatus.ALL });
 
@@ -361,7 +365,7 @@ export default function PluginSettings() {
         const enabledStockPlugins = enabledPlugins.filter(p => !PluginMeta[p].userPlugin).length;
         const enabledUserPlugins = enabledPlugins.filter(p => PluginMeta[p].userPlugin).length;
         return { totalStockPlugins, totalUserPlugins, enabledStockPlugins, enabledUserPlugins, enabledPlugins };
-    }, [settings.plugins]);
+    }, [settings.plugins, reloads]);
     const pluginsToLoad = Math.min(36, plugins.length);
     const [visibleCount, setVisibleCount] = React.useState(pluginsToLoad);
     const loadMore = React.useCallback(() => {
@@ -396,6 +400,8 @@ export default function PluginSettings() {
 
             <div className={cl("ui-elements")}>
                 <UIElementsButton />
+                {!IS_WEB && <UserPluginsFolderButton />}
+                {!IS_WEB && <ImportPluginButton />}
             </div>
 
             <Heading tag="h4" className={classes(Margins.top20, Margins.bottom8)}>

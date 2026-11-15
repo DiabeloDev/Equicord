@@ -45,6 +45,7 @@ import { PlainSettings, Settings, SettingsStore } from "./api/Settings";
 import { areLocalSettingsDirty, getCloudSettings, getCloudSyncDirection, markLocalSettingsDirty, putCloudSettings, shouldCloudSync } from "./api/SettingsSync/cloudSync";
 import { relaunch } from "./utils/native";
 import { checkForUpdates, update, UpdateLogger } from "./utils/updater";
+import { loadUserPlugins } from "./utils/userPlugins";
 import { onceReady } from "./webpack";
 import { patches } from "./webpack/patchWebpack";
 
@@ -185,6 +186,7 @@ async function init() {
     }
 }
 
+loadUserPlugins();
 initPluginManager();
 initStyles();
 startAllPlugins(StartAt.Init);

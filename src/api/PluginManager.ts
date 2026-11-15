@@ -375,6 +375,29 @@ export const stopPlugin = traceFunction("stopPlugin", function stopPlugin(p: Plu
     return true;
 }, p => `stopPlugin ${p.name}`);
 
+export function getNeededApiPlugins(p: Plugin) {
+    const apis: string[] = [];
+
+    if (p.commands?.length) apis.push("CommandsAPI");
+    if (p.onBeforeMessageEdit || p.onBeforeMessageSend || p.onMessageClick) apis.push("MessageEventsAPI");
+    if (p.chatBarButton || p.chatBarButtonWrapper) apis.push("ChatInputButtonAPI");
+    if (p.renderMemberListDecorator) apis.push("MemberListDecoratorsAPI");
+    if (p.renderMessageAccessory) apis.push("MessageAccessoriesAPI");
+    if (p.renderMessageDecoration) apis.push("MessageDecorationsAPI");
+    if (p.messagePopoverButton) apis.push("MessagePopoverAPI");
+    if (p.userProfileBadge) apis.push("BadgeAPI");
+
+    // Custom
+    if (p.renderNicknameIcon) apis.push("NicknameIconsAPI");
+    if (p.headerBarButton) apis.push("HeaderBarAPI");
+    if (p.audioProcessor) apis.push("AudioPlayerAPI");
+    if (p.userAreaButton) apis.push("UserAreaAPI");
+    if (p.renderProfileCollection) apis.push("ProfileCollectionsAPI");
+    if (p.renderProfileSection) apis.push("ProfileSectionsAPI");
+
+    return apis;
+}
+
 export const initPluginManager = onlyOnce(function init() {
     const pluginsValues = Object.values(Plugins);
     const settings = Settings.plugins;
@@ -411,23 +434,7 @@ export const initPluginManager = onlyOnce(function init() {
             dep.isDependency = true;
         });
 
-        if (p.commands?.length) neededApiPlugins.add("CommandsAPI");
-        if (p.onBeforeMessageEdit || p.onBeforeMessageSend || p.onMessageClick) neededApiPlugins.add("MessageEventsAPI");
-        if (p.chatBarButton) neededApiPlugins.add("ChatInputButtonAPI");
-        if (p.renderMemberListDecorator) neededApiPlugins.add("MemberListDecoratorsAPI");
-        if (p.renderMessageAccessory) neededApiPlugins.add("MessageAccessoriesAPI");
-        if (p.renderMessageDecoration) neededApiPlugins.add("MessageDecorationsAPI");
-        if (p.messagePopoverButton) neededApiPlugins.add("MessagePopoverAPI");
-        if (p.userProfileBadge) neededApiPlugins.add("BadgeAPI");
-
-        // Custom
-        if (p.renderNicknameIcon) neededApiPlugins.add("NicknameIconsAPI");
-        if (p.headerBarButton) neededApiPlugins.add("HeaderBarAPI");
-        if (p.audioProcessor) neededApiPlugins.add("AudioPlayerAPI");
-        if (p.userAreaButton) neededApiPlugins.add("UserAreaAPI");
-        if (p.renderProfileCollection) neededApiPlugins.add("ProfileCollectionsAPI");
-        if (p.chatBarButtonWrapper) neededApiPlugins.add("ChatInputButtonAPI");
-        if (p.renderProfileSection) neededApiPlugins.add("ProfileSectionsAPI");
+        getNeededApiPlugins(p).forEach(api => neededApiPlugins.add(api));
 
         for (const key of pluginKeysToBind) {
             p[key] &&= (p[key] as Function).bind(p) as any;

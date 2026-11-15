@@ -9,6 +9,7 @@ import type { CspRequestResult } from "@main/csp/manager";
 import type { PluginIpcMappings } from "@main/ipcPlugins";
 import { UserThemeHeader } from "@main/themes";
 import { UpdateData } from "@main/updater";
+import type { ExportResult, ImportResult, UserPluginBundle } from "@main/userPlugins";
 import { IpcEvents } from "@shared/IpcEvents";
 import type { IpcRes } from "@utils/types";
 import { ipcRenderer } from "electron/renderer";
@@ -76,6 +77,17 @@ export default {
         openFile: () => invoke<void>(IpcEvents.OPEN_QUICKCSS),
         openEditor: () => invoke<void>(IpcEvents.OPEN_MONACO_EDITOR),
         getEditorTheme: () => sendSync<string>(IpcEvents.GET_MONACO_THEME),
+    },
+
+    userPlugins: {
+        get: () => sendSync<UserPluginBundle[] | null>(IpcEvents.GET_USER_PLUGINS),
+        addChangeListener(cb: (bundles: UserPluginBundle[]) => void) {
+            ipcRenderer.on(IpcEvents.USER_PLUGINS_UPDATE, (_, bundles) => cb(bundles));
+        },
+        openFolder: () => invoke<void>(IpcEvents.OPEN_USER_PLUGINS_FOLDER),
+        approve: (id: string) => invoke<void>(IpcEvents.APPROVE_USER_PLUGIN, id),
+        export: (id: string, meta: { name: string; description: string; authors: string[]; }) => invoke<ExportResult>(IpcEvents.EXPORT_USER_PLUGIN, id, meta),
+        import: (overwrite = false) => invoke<ImportResult>(IpcEvents.IMPORT_USER_PLUGIN, overwrite),
     },
 
     native: {

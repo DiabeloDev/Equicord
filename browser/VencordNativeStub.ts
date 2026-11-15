@@ -55,6 +55,15 @@ window.VencordNative = {
         openFolder: async () => Promise.reject("themes:openFolder is not supported on web"),
     },
 
+    userPlugins: {
+        get: () => [] as never[],
+        addChangeListener() { },
+        openFolder: async () => Promise.reject("userPlugins:openFolder is not supported on web"),
+        approve: async () => Promise.reject("userPlugins:approve is not supported on web"),
+        export: async () => Promise.reject("userPlugins:export is not supported on web"),
+        import: async () => Promise.reject("userPlugins:import is not supported on web"),
+    },
+
     native: {
         getVersions: () => ({}),
         supportsWindowsMaterial: () => false,
