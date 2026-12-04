@@ -19,6 +19,7 @@
 import "./style.css";
 
 import { NavContextMenuPatchCallback } from "@api/ContextMenu";
+import { ConfirmModal } from "@components/ConfirmModal";
 import { OpenExternalIcon } from "@components/Icons";
 import { Paragraph } from "@components/Paragraph";
 import { Span } from "@components/Span";
@@ -28,7 +29,7 @@ import { useAwaiter } from "@utils/react";
 import definePlugin from "@utils/types";
 import { Guild, User } from "@vencord/discord-types";
 import { findCssClassesLazy } from "@webpack";
-import { Clickable, ConfirmModal, IconUtils, Menu, openModal, Parser } from "@webpack/common";
+import { Clickable, IconUtils, Menu, openModal, Parser } from "@webpack/common";
 
 import { Auth, initAuth, updateAuth } from "./auth";
 import { openReviewsModal } from "./components/ReviewModal";
@@ -37,7 +38,6 @@ import { getCurrentUserInfo, getReviews, readNotification } from "./reviewDbApi"
 import { settings } from "./settings";
 import { cl, showToast } from "./utils";
 
-const DMSideBarClasses = findCssClassesLazy("widgetPreviews");
 const ProfileCardClasses = findCssClassesLazy("cardsList", "firstCardContainer", "card", "container");
 const ProfileCardContainerClasses = findCssClassesLazy("innerContainer", "icons", "icon", "displayCount", "displayCountText", "displayCountTextColor", "breadcrumb");
 const ProfileCardOverlayClasses = findCssClassesLazy("overlay", "isPrivate", "outer");
@@ -149,12 +149,12 @@ export default definePlugin({
 
     renderProfileCollection: {
         priority: 0,
-        render: ({ user, isSideBar = false, isRedesignEnabled = false }: { user: User; isSideBar?: boolean; isRedesignEnabled?: boolean; }) => {
+        render: ({ user, isSideBar = false }: { user: User; isSideBar?: boolean; }) => {
             const [reviewData] = useAwaiter(() => getReviews(user.id, { limit: 4 }), { deps: [user.id], fallbackValue: null });
 
             // Discord are masters at using a crap ton of html elements and css classes to create a simple ui that could have
             // been made with less than half of the number of elements, so we have to do this insanity to replicate their ui
-            const reviewsSection = (
+            return (
                 <section className={ProfileCardClasses.container}>
                     <ul className={ProfileCardClasses.cardsList} tabIndex={-1}>
                         <li className={ProfileCardClasses.firstCardContainer}>
@@ -201,10 +201,6 @@ export default definePlugin({
                     </ul>
                 </section>
             );
-
-            return isSideBar && !isRedesignEnabled
-                ? <div className={DMSideBarClasses.widgetPreviews}>{reviewsSection}</div>
-                : reviewsSection;
         },
     },
 });
